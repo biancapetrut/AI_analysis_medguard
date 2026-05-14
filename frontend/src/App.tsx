@@ -11,7 +11,8 @@ import {
   Search,
   CheckCircle2,
   XCircle,
-  AlertCircle
+  AlertCircle,
+  Image as ImageIcon
 } from 'lucide-react';
 
 interface Violation {
@@ -34,6 +35,8 @@ const App: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [report, setReport] = useState<ComplianceReport | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<'logs' | 'graph'>('logs');
+  const [selectedImage, setSelectedImage] = useState<string>('compliant_temperature_profile.png');
 
   const analyze = async () => {
     setLoading(true);
@@ -42,7 +45,20 @@ const App: React.FC = () => {
       const response = await axios.get('http://localhost:8000/api/analyze');
       setReport(response.data.report);
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to connect to the analysis engine. Ensure the backend is running and GEMINI_API_KEY is set.');
+      setError(err.response?.data?.detail || 'Failed to connect to the analysis engine. Ensure the backend is running and SEED_API_KEY is set.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const analyzeGraph = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await axios.post('http://localhost:8000/api/analyze-graph', { image_filename: selectedImage });
+      setReport(response.data.report);
+    } catch (err: any) {
+      setError(err.response?.data?.detail || 'Failed to connect to the analysis engine.');
     } finally {
       setLoading(false);
     }
@@ -99,23 +115,60 @@ const App: React.FC = () => {
           </motion.p>
         </div>
 
-        <motion.button
-          whileHover={{ scale: 1.02 }}
-          whileTap={{ scale: 0.98 }}
-          onClick={analyze}
-          disabled={loading}
-          className="relative group px-8 py-4 bg-accent text-white font-bold rounded-xl overflow-hidden shadow-lg shadow-accent/20 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-        >
-          <div className="absolute inset-0 bg-white/10 opacity-0 group-hover:opacity-100 transition-opacity" />
-          <div className="flex items-center gap-3">
-            {loading ? (
-              <RefreshCw className="w-5 h-5 animate-spin" />
-            ) : (
-              <Activity className="w-5 h-5" />
-            )}
-            <span>{loading ? 'Analyzing Device Logs...' : 'Start Compliance Analysis'}</span>
+        <div className="flex flex-col gap-4">
+          <div className="flex bg-slate-800/50 p-1 rounded-xl border border-white/10 w-fit self-end">
+            <button 
+              onClick={() => { setMode('logs'); setReport(null); setError(null); }}
+              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2 ${mode === 'logs' ? 'bg-accent text-white shadow-lg' : 'text-slate-400 hover:text-white hover:bg-white/5'}`}
+            >
+              <FileText className="w-4 h-4" /> Log Analysis
+            </button>
+            <button 
+              onClick={() => { setMode('graph'); setReport(null); setError(null); }}
+              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2 ${mode === 'graph' ? 'bg-accent text-white shadow-lg' : 'text-slate-400 hover:text-white hover:bg-white/5'}`}
+            >
+              <ImageIcon className="w-4 h-4" /> Graph Analysis
+            </button>
           </div>
-        </motion.button>
+
+          {mode === 'graph' && (
+            <div className="flex flex-col gap-4 mt-2">
+              <select 
+                value={selectedImage}
+                onChange={(e) => setSelectedImage(e.target.value)}
+                className="bg-slate-800/80 border border-white/10 text-white text-sm rounded-xl px-4 py-4 outline-none focus:border-accent transition-colors w-full md:w-fit"
+              >
+                <option value="compliant_temperature_profile.png">Compliant Profile</option>
+                <option value="noncompliant_temperature_profile.png">Non-Compliant Profile</option>
+              </select>
+              <div className="rounded-xl overflow-hidden border border-white/10 bg-black/40 shadow-inner flex items-center justify-center p-4">
+                <img 
+                  src={`http://localhost:8000/api/image/${selectedImage}`}
+                  alt="Selected Profile"
+                  className="max-h-64 object-contain rounded-lg shadow-lg"
+                />
+              </div>
+            </div>
+          )}
+
+          <motion.button
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
+            onClick={mode === 'logs' ? analyze : analyzeGraph}
+            disabled={loading}
+            className="relative group px-8 py-4 bg-accent text-white font-bold rounded-xl overflow-hidden shadow-lg shadow-accent/20 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+          >
+            <div className="absolute inset-0 bg-white/10 opacity-0 group-hover:opacity-100 transition-opacity" />
+            <div className="flex items-center justify-center gap-3">
+              {loading ? (
+                <RefreshCw className="w-5 h-5 animate-spin" />
+              ) : (
+                <Activity className="w-5 h-5" />
+              )}
+              <span>{loading ? 'Analyzing...' : `Start ${mode === 'logs' ? 'Log' : 'Graph'} Analysis`}</span>
+            </div>
+          </motion.button>
+        </div>
       </header>
 
       <main className="max-w-6xl mx-auto">
